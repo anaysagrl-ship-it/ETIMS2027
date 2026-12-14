@@ -5,7 +5,7 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const Database = require("better-sqlite3");
-// const nodemailer = require("nodemailer");
+const nodemailer = require("nodemailer");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -160,83 +160,65 @@ const upload = multer({
   }
 });
 
-// --- 4. EMAIL SENDER SETUP ---
-// function createMailTransporter() {
-//   const user = (process.env.SMTP_USER || "").trim();
-//   const pass = (process.env.SMTP_PASS || "").trim();
+--- 4. EMAIL SENDER SETUP ---
+function createMailTransporter() {
+  const user = (process.env.SMTP_USER || "").trim();
+  const pass = (process.env.SMTP_PASS || "").trim();
 
-//   if (!user || !pass) {
-//     return null;
+  if (!user || !pass) {
+    return null;
+  }
+
+  return nodemailer.createTransport({
+    host: (process.env.SMTP_HOST || "smtp.gmail.com").trim(),
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: Number(process.env.SMTP_PORT) === 465,
+    auth: { user, pass }
+  });
+}
+// async function sendEmailViaBrevo({ to, subject, text, replyTo }) {
+//   const apiKey = (process.env.BREVO_API_KEY || "").trim();
+//   const fromEmail = (process.env.FROM_EMAIL || process.env.SMTP_USER || "").trim();
+//   const fromName = (process.env.FROM_NAME || "ETIMS 2027 Portal").trim();
+
+//   if (!apiKey || !fromEmail) {
+//     throw new Error("BREVO_API_KEY or FROM_EMAIL is missing");
 //   }
 
-//   return nodemailer.createTransport({
-//     host: (process.env.SMTP_HOST || "smtp.gmail.com").trim(),
-//     port: Number(process.env.SMTP_PORT || 587),
-//     secure: Number(process.env.SMTP_PORT) === 465,
-//     auth: { user, pass }
+//   const payload = {
+//     sender: { name: fromName, email: fromEmail },
+//     to: [{ email: to }],
+//     subject,
+//     textContent: text
+//   };
+//   if (replyTo) {
+//     payload.replyTo = { email: replyTo };
+//   }
+
+//   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+//     method: "POST",
+//     headers: {
+//       accept: "application/json",
+//       "api-key": apiKey,
+//       "content-type": "application/json"
+//     },
+//     body: JSON.stringify(payload)
 //   });
+
+//   if (!res.ok) {
+//     const errText = await res.text();
+//     throw new Error(`Brevo API error (${res.status}): ${errText}`);
+//   }
+//   return { sent: true, mode: "brevo-https" };
 // }
-async function sendEmailViaBrevo({ to, subject, text, replyTo }) {
-  const apiKey = (process.env.BREVO_API_KEY || "").trim();
+
+async function sendConfirmationEmail(record) {
+  const transporter = createMailTransporter();
   const fromEmail = (process.env.FROM_EMAIL || process.env.SMTP_USER || "").trim();
   const fromName = (process.env.FROM_NAME || "ETIMS 2027 Portal").trim();
 
-  if (!apiKey || !fromEmail) {
-    throw new Error("BREVO_API_KEY or FROM_EMAIL is missing");
-  }
-
-  const payload = {
-    sender: { name: fromName, email: fromEmail },
-    to: [{ email: to }],
-    subject,
-    textContent: text
-  };
-  if (replyTo) {
-    payload.replyTo = { email: replyTo };
-  }
-
-  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: {
-      accept: "application/json",
-      "api-key": apiKey,
-      "content-type": "application/json"
-    },
-    body: JSON.stringify(payload)
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Brevo API error (${res.status}): ${errText}`);
-  }
-  return { sent: true, mode: "brevo-https" };
-}
-
-async function sendConfirmationEmail(record) {
-  // const transporter = createMailTransporter();
-  // const fromEmail = (process.env.FROM_EMAIL || process.env.SMTP_USER || "").trim();
-  // const fromName = (process.env.FROM_NAME || "ETIMS 2027 Portal").trim();
-
-  // const mailOptions = {
-  //   from: `"${fromName}" <${fromEmail}>`,
-  //   to: record.author_email,
-  //   subject: `ETIMS 2027 Submission Confirmation — ${record.submission_code}`,
-  //   text: [
-  //     `Dear ${record.author_name},`,
-  //     ``,
-  //     `Your submission for ETIMS 2027 has been received and saved.`,
-  //     ``,
-  //     `Submission ID   : ${record.submission_code}`,
-  //     `Paper Title     : ${record.paper_title}`,
-  //     `Track           : ${record.track}`,
-  //     `Submission Type : ${record.submission_type}`,
-  //     `Author Category : ${record.author_category}`,
-  //     `Co-Authors      : ${record.co_authors || "None"}`,
-  //     `Abstract Words  : ${record.word_count} words`,
-  //     `Uploaded File   : ${record.file_original_name}`,
-  //     `Submitted (UTC) : ${record.created_at}`
-  //   ].join("\n")
-  return sendEmailViaBrevo({
+  const mailOptions = {
+    from: `"${fromName}" <${fromEmail}>`,
     to: record.author_email,
     subject: `ETIMS 2027 Submission Confirmation — ${record.submission_code}`,
     text: [
@@ -254,6 +236,24 @@ async function sendConfirmationEmail(record) {
       `Uploaded File   : ${record.file_original_name}`,
       `Submitted (UTC) : ${record.created_at}`
     ].join("\n")
+  // return sendEmailViaBrevo({
+  //   to: record.author_email,
+  //   subject: `ETIMS 2027 Submission Confirmation — ${record.submission_code}`,
+  //   text: [
+  //     `Dear ${record.author_name},`,
+  //     ``,
+  //     `Your submission for ETIMS 2027 has been received and saved.`,
+  //     ``,
+  //     `Submission ID   : ${record.submission_code}`,
+  //     `Paper Title     : ${record.paper_title}`,
+  //     `Track           : ${record.track}`,
+  //     `Submission Type : ${record.submission_type}`,
+  //     `Author Category : ${record.author_category}`,
+  //     `Co-Authors      : ${record.co_authors || "None"}`,
+  //     `Abstract Words  : ${record.word_count} words`,
+  //     `Uploaded File   : ${record.file_original_name}`,
+  //     `Submitted (UTC) : ${record.created_at}`
+  //   ].join("\n")
   });
   };
 
@@ -376,11 +376,11 @@ app.post("/api/submissions", (req, res) => {
       `).run(record);
 
       let emailResult = { sent: false, mode: "skipped" };
-      try {
-        // emailResult = await sendConfirmationEmail(record);
-        emailResult = sendConfirmationEmail(record).catch((mailErr) => {
-  console.error("Submission email error:", mailErr.message);
-});
+      // try {
+         emailResult = await sendConfirmationEmail(record);
+//         emailResult = sendConfirmationEmail(record).catch((mailErr) => {
+//   console.error("Submission email error:", mailErr.message);
+// });
 
 return res.status(201).json({
   message: "Submission stored successfully in database!",
@@ -510,108 +510,108 @@ function generateOfficialRegistrationCode() {
 
 // 4. Email Helpers (Pending / Confirmed / Rejected)
 async function sendPaymentSubmittedEmail(record) {
-  // const transporter = createMailTransporter();
-  // if (!transporter) return { sent: false, mode: "preview-log" };
+  const transporter = createMailTransporter();
+  if (!transporter) return { sent: false, mode: "preview-log" };
 
   const fromEmail = (process.env.FROM_EMAIL || process.env.SMTP_USER || "").trim();
   const fromName = (process.env.FROM_NAME || "ETIMS 2027 Portal").trim();
-  return sendEmailViaBrevo({
-    to: record.email,
-    subject: `ETIMS 2027 Registration Received — ${record.registration_code}`,
-    text: `Hello ${record.full_name},\n\nWe received your registration (${record.registration_code}) and payment reference (${record.payment_ref || "Pending"}).\n\n— ETIMS 2027 Organizing Team`
-  });
-
-  // await transporter.sendMail({
-  //   from: `"${fromName}" <${fromEmail}>`,
+  // return sendEmailViaBrevo({
   //   to: record.email,
-  //   subject: `ETIMS 2027 Payment Under Verification — ${record.temp_ref_code}`,
-  //   text: [
-  //     `Dear ${record.full_name},`,
-  //     ``,
-  //     `We have received your registration application and payment reference (UTR: ${record.payment_ref}) for INR ${record.amount_inr}.`,
-  //     ``,
-  //     `IMPORTANT: You are NOT registered yet. Your official Registration ID will be issued only after your payment is verified in our bank account.`,
-  //     ``,
-  //     `Temporary Tracking ID : ${record.temp_ref_code}`,
-  //     `Category              : ${record.category_label} (${record.category_id})`,
-  //     `Fee Tier              : ${record.fee_tier.toUpperCase()}`,
-  //     `Amount Claimed        : INR ${record.amount_inr}`,
-  //     `Submitted UTR / Ref   : ${record.payment_ref}`,
-  //     `Current Status        : AWAITING PAYMENT VERIFICATION (Not Registered Yet)`,
-  //     ``,
-  //     `Track your status anytime on the ETIMS 2027 Registration Portal using ${record.temp_ref_code}.`
-  //   ].join("\n")
+  //   subject: `ETIMS 2027 Registration Received — ${record.registration_code}`,
+  //   text: `Hello ${record.full_name},\n\nWe received your registration (${record.registration_code}) and payment reference (${record.payment_ref || "Pending"}).\n\n— ETIMS 2027 Organizing Team`
   // });
 
-  // return { sent: true, mode: "smtp" };
+  await transporter.sendMail({
+    from: `"${fromName}" <${fromEmail}>`,
+    to: record.email,
+    subject: `ETIMS 2027 Payment Under Verification — ${record.temp_ref_code}`,
+    text: [
+      `Dear ${record.full_name},`,
+      ``,
+      `We have received your registration application and payment reference (UTR: ${record.payment_ref}) for INR ${record.amount_inr}.`,
+      ``,
+      `IMPORTANT: You are NOT registered yet. Your official Registration ID will be issued only after your payment is verified in our bank account.`,
+      ``,
+      `Temporary Tracking ID : ${record.temp_ref_code}`,
+      `Category              : ${record.category_label} (${record.category_id})`,
+      `Fee Tier              : ${record.fee_tier.toUpperCase()}`,
+      `Amount Claimed        : INR ${record.amount_inr}`,
+      `Submitted UTR / Ref   : ${record.payment_ref}`,
+      `Current Status        : AWAITING PAYMENT VERIFICATION (Not Registered Yet)`,
+      ``,
+      `Track your status anytime on the ETIMS 2027 Registration Portal using ${record.temp_ref_code}.`
+    ].join("\n")
+  });
+
+  return { sent: true, mode: "smtp" };
 }
 
 async function sendRegistrationConfirmedEmail(record) {
-  // const transporter = createMailTransporter();
-  // if (!transporter) return { sent: false, mode: "preview-log" };
+  const transporter = createMailTransporter();
+  if (!transporter) return { sent: false, mode: "preview-log" };
 
   const fromEmail = (process.env.FROM_EMAIL || process.env.SMTP_USER || "").trim();
   const fromName = (process.env.FROM_NAME || "ETIMS 2027 Portal").trim();
 
-  return sendEmailViaBrevo({
-    to: record.email,
-    subject: `ETIMS 2027 Registration Confirmed — ${record.registration_code}`,
-    text: `Hello ${record.full_name},\n\nYour registration (${record.registration_code}) is now CONFIRMED.\n\n— ETIMS 2027 Organizing Team`
-  });
-
-  // await transporter.sendMail({
-  //   from: `"${fromName}" <${fromEmail}>`,
+  // return sendEmailViaBrevo({
   //   to: record.email,
-  //   subject: `Registration Confirmed! Official ID: ${record.registration_code} — ETIMS 2027`,
-  //   text: [
-  //     `Dear ${record.full_name},`,
-  //     ``,
-  //     `Your payment of INR ${record.amount_inr} (UTR: ${record.payment_ref}) has been verified! You are now officially registered for ETIMS 2027.`,
-  //     ``,
-  //     `OFFICIAL REGISTRATION ID : ${record.registration_code}`,
-  //     `Category                 : ${record.category_label} (${record.category_id})`,
-  //     `Amount Paid              : INR ${record.amount_inr}`,
-  //     `Status                   : REGISTERED & VERIFIED`,
-  //     record.has_submitted_paper === "YES"
-  //       ? `Linked Paper ID          : ${record.submission_code}\nPaper Title              : ${record.paper_title}`
-  //       : `Participant Type         : Attendee / Non-presenting Participant`,
-  //     ``,
-  //     `Conference Dates: July 23–24, 2027 | Venue: NSIT, Bihta, Patna`
-  //   ].join("\n")
+  //   subject: `ETIMS 2027 Registration Confirmed — ${record.registration_code}`,
+  //   text: `Hello ${record.full_name},\n\nYour registration (${record.registration_code}) is now CONFIRMED.\n\n— ETIMS 2027 Organizing Team`
   // });
 
-  // return { sent: true, mode: "smtp" };
+  await transporter.sendMail({
+    from: `"${fromName}" <${fromEmail}>`,
+    to: record.email,
+    subject: `Registration Confirmed! Official ID: ${record.registration_code} — ETIMS 2027`,
+    text: [
+      `Dear ${record.full_name},`,
+      ``,
+      `Your payment of INR ${record.amount_inr} (UTR: ${record.payment_ref}) has been verified! You are now officially registered for ETIMS 2027.`,
+      ``,
+      `OFFICIAL REGISTRATION ID : ${record.registration_code}`,
+      `Category                 : ${record.category_label} (${record.category_id})`,
+      `Amount Paid              : INR ${record.amount_inr}`,
+      `Status                   : REGISTERED & VERIFIED`,
+      record.has_submitted_paper === "YES"
+        ? `Linked Paper ID          : ${record.submission_code}\nPaper Title              : ${record.paper_title}`
+        : `Participant Type         : Attendee / Non-presenting Participant`,
+      ``,
+      `Conference Dates: July 23–24, 2027 | Venue: NSIT, Bihta, Patna`
+    ].join("\n")
+  });
+
+  return { sent: true, mode: "smtp" };
 }
 
 async function sendPaymentRejectedEmail(record, reason = "") {
-  // const transporter = createMailTransporter();
-  // if (!transporter) return { sent: false, mode: "preview-log" };
+  const transporter = createMailTransporter();
+  if (!transporter) return { sent: false, mode: "preview-log" };
 
   const fromEmail = (process.env.FROM_EMAIL || process.env.SMTP_USER || "").trim();
   const fromName = (process.env.FROM_NAME || "ETIMS 2027 Portal").trim();
 
-  return sendEmailViaBrevo({
-    to: record.email,
-    subject: `ETIMS 2027 Payment Update — ${record.registration_code}`,
-    text: `Hello ${record.full_name},\n\nYour payment for registration (${record.registration_code}) could not be verified.${reason ? `\nNote: ${reason}` : ""}\n\n— ETIMS 2027 Organizing Team`
-  });
-
-  // await transporter.sendMail({
-  //   from: `"${fromName}" <${fromEmail}>`,
+  // return sendEmailViaBrevo({
   //   to: record.email,
-  //   subject: `Registration Not Completed — Payment Not Received (${record.temp_ref_code})`,
-  //   text: [
-  //     `Dear ${record.full_name},`,
-  //     ``,
-  //     `You are NOT registered for ETIMS 2027 because no valid payment of INR ${record.amount_inr} was received against your submitted UTR/Reference (${record.payment_ref}).`,
-  //     ``,
-  //     `Reason : ${record.rejection_reason || "Payment not received in conference bank account / invalid UTR."}`,
-  //     ``,
-  //     `Please complete your payment and submit a valid 12-digit UTR number on the ETIMS 2027 Registration Portal to receive your Registration ID.`
-  //   ].join("\n")
+  //   subject: `ETIMS 2027 Payment Update — ${record.registration_code}`,
+  //   text: `Hello ${record.full_name},\n\nYour payment for registration (${record.registration_code}) could not be verified.${reason ? `\nNote: ${reason}` : ""}\n\n— ETIMS 2027 Organizing Team`
   // });
 
-  // return { sent: true, mode: "smtp" };
+  await transporter.sendMail({
+    from: `"${fromName}" <${fromEmail}>`,
+    to: record.email,
+    subject: `Registration Not Completed — Payment Not Received (${record.temp_ref_code})`,
+    text: [
+      `Dear ${record.full_name},`,
+      ``,
+      `You are NOT registered for ETIMS 2027 because no valid payment of INR ${record.amount_inr} was received against your submitted UTR/Reference (${record.payment_ref}).`,
+      ``,
+      `Reason : ${record.rejection_reason || "Payment not received in conference bank account / invalid UTR."}`,
+      ``,
+      `Please complete your payment and submit a valid 12-digit UTR number on the ETIMS 2027 Registration Portal to receive your Registration ID.`
+    ].join("\n")
+  });
+
+  return { sent: true, mode: "smtp" };
 }
 
 // 5. Registration Config, Paper Lookup, Submit, Status & Admin Verify/Reject Routes
@@ -797,10 +797,10 @@ app.post("/api/registrations", async (req, res) => {
 
     let emailResult = { sent: false };
     try {
-      // emailResult = await sendPaymentSubmittedEmail(record);
-      emailResult = sendPaymentSubmittedEmail(record).catch((mailErr) => {
-  console.error("Registration email error:", mailErr.message);
-});
+      emailResult = await sendPaymentSubmittedEmail(record);
+//       emailResult = sendPaymentSubmittedEmail(record).catch((mailErr) => {
+//   console.error("Registration email error:", mailErr.message);
+// });
     } catch (mailErr) {
       console.error("Payment pending email failed:", mailErr.message);
     }
@@ -1097,34 +1097,34 @@ app.post("/api/chatbot/escalate", async (req, res) => {
     .run(ticketCode, senderName, senderEmail, targetTeam, question);
 
   
-    // const notifyTo = (process.env.COMMITTEE_NOTIFY_EMAIL || process.env.SMTP_USER || "").trim();
-  const notifyTo = (process.env.COMMITTEE_NOTIFY_EMAIL || process.env.FROM_EMAIL || "").trim();
+     const notifyTo = (process.env.COMMITTEE_NOTIFY_EMAIL || process.env.SMTP_USER || "").trim();
+  // const notifyTo = (process.env.COMMITTEE_NOTIFY_EMAIL || process.env.FROM_EMAIL || "").trim();
   // const transporter = createMailTransporter();
   const fromEmail = (process.env.FROM_EMAIL || process.env.SMTP_USER || "").trim();
   const fromName = (process.env.FROM_NAME || "ETIMS 2027 Portal").trim();
 
-  // if (transporter && notifyTo) {
-  //   // transporter
-  //   //   .sendMail({
-  //   //     from: `"${fromName}" <${fromEmail}>`,
-  //   //     to: notifyTo,
-  //   //     replyTo: senderEmail,
-  //   //     subject: `[ETIMS 2027 ${ticketCode}] ${targetTeam} — ${senderName}`,
-  //   //     text: `Ticket: ${ticketCode}\nTeam: ${targetTeam}\nFrom: ${senderName} (${senderEmail})\n\nQuestion:\n${question}`
-  //   //   })
-  //   //   .catch((err) => console.error("Committee email error:", err.message));
+  if (transporter && notifyTo) {
+    transporter
+      .sendMail({
+        from: `"${fromName}" <${fromEmail}>`,
+        to: notifyTo,
+        replyTo: senderEmail,
+        subject: `[ETIMS 2027 ${ticketCode}] ${targetTeam} — ${senderName}`,
+        text: `Ticket: ${ticketCode}\nTeam: ${targetTeam}\nFrom: ${senderName} (${senderEmail})\n\nQuestion:\n${question}`
+      })
+      .catch((err) => console.error("Committee email error:", err.message));
     
-  // }
-  if (notifyTo) {
-  sendEmailViaBrevo({
-    to: notifyTo,
-    replyTo: senderEmail,
-    subject: `[ETIMS 2027 ${ticketCode}] ${targetTeam} — ${senderName}`,
-    text: `Ticket: ${ticketCode}\nTeam: ${targetTeam}\nFrom: ${senderName} (${senderEmail})\n\nQuestion:\n${question}`
-  }).catch((err) => {
-    console.error("Committee email error:", err.message);
-  });
-}
+  }
+//   if (notifyTo) {
+//   sendEmailViaBrevo({
+//     to: notifyTo,
+//     replyTo: senderEmail,
+//     subject: `[ETIMS 2027 ${ticketCode}] ${targetTeam} — ${senderName}`,
+//     text: `Ticket: ${ticketCode}\nTeam: ${targetTeam}\nFrom: ${senderName} (${senderEmail})\n\nQuestion:\n${question}`
+//   }).catch((err) => {
+//     console.error("Committee email error:", err.message);
+//   });
+// }
   
 
   return res.json({
@@ -1172,37 +1172,37 @@ app.post("/api/admin/queries/:id/resolve", async (req, res) => {
 
   let emailSent = false;
   let emailError = "";
-  // const transporter = createMailTransporter();
+  const transporter = createMailTransporter();
   const fromEmail = (process.env.FROM_EMAIL || process.env.SMTP_USER || "").trim();
   const fromName = (process.env.FROM_NAME || "ETIMS 2027 Portal").trim();
 
-  // if (transporter && existing.sender_email) {
-  //   try {
-  //     await transporter.sendMail({
-  //       from: `"${fromName}" <${fromEmail}>`,
-  //       to: existing.sender_email,
-  //       subject: `[ETIMS 2027 ${existing.ticket_code}] Response from ${existing.target_team}`,
-  //       text: `Hello ${existing.sender_name},\n\nYour ETIMS 2027 query (${existing.ticket_code}) regarding "${existing.question}" has been answered by ${existing.target_team}:\n\n${adminReply}\n\n— ETIMS 2027 Organizing Team (NSIT, Bihta, Patna)`
-  //     });
-  //     emailSent = true;
-  //   } catch (err) {
-  //     emailError = err.message;
-  //     console.error("Query reply email error:", err.message);
-  //   }
-  // } 
-  if (existing.sender_email) {
-  try {
-    await sendEmailViaBrevo({
-      to: existing.sender_email,
-      subject: `[ETIMS 2027 ${existing.ticket_code}] Response from ${existing.target_team}`,
-      text: `Hello ${existing.sender_name},\n\nYour ETIMS 2027 query (${existing.ticket_code}) regarding "${existing.question}" has been answered by ${existing.target_team}:\n\n${adminReply}\n\n— ETIMS 2027 Organizing Team (NSIT, Bihta, Patna)`
-    });
-    emailSent = true;
-  } catch (err) {
-    emailError = err.message;
-    console.error("Query reply email error:", err.message);
-  }
-}
+  if (transporter && existing.sender_email) {
+    try {
+      await transporter.sendMail({
+        from: `"${fromName}" <${fromEmail}>`,
+        to: existing.sender_email,
+        subject: `[ETIMS 2027 ${existing.ticket_code}] Response from ${existing.target_team}`,
+        text: `Hello ${existing.sender_name},\n\nYour ETIMS 2027 query (${existing.ticket_code}) regarding "${existing.question}" has been answered by ${existing.target_team}:\n\n${adminReply}\n\n— ETIMS 2027 Organizing Team (NSIT, Bihta, Patna)`
+      });
+      emailSent = true;
+    } catch (err) {
+      emailError = err.message;
+      console.error("Query reply email error:", err.message);
+    }
+  } 
+//   if (existing.sender_email) {
+//   try {
+//     await sendEmailViaBrevo({
+//       to: existing.sender_email,
+//       subject: `[ETIMS 2027 ${existing.ticket_code}] Response from ${existing.target_team}`,
+//       text: `Hello ${existing.sender_name},\n\nYour ETIMS 2027 query (${existing.ticket_code}) regarding "${existing.question}" has been answered by ${existing.target_team}:\n\n${adminReply}\n\n— ETIMS 2027 Organizing Team (NSIT, Bihta, Patna)`
+//     });
+//     emailSent = true;
+//   } catch (err) {
+//     emailError = err.message;
+//     console.error("Query reply email error:", err.message);
+//   }
+// }
   else {
     emailError = "SMTP_USER or SMTP_PASS is missing in .env";
   }
